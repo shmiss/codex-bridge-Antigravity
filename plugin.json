@@ -1,0 +1,12 @@
+{
+  "name": "codex-bridge",
+  "displayName": "codex-bridge-Antigravity",
+  "version": "0.1.0",
+  "description": "Connects Antigravity to local Codex for multi-turn design discussions, isolated development, and independent code review.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Discuss this implementation plan with Codex",
+    "Ask Codex to review the current Git changes",
+    "Delegate tests to Codex in an isolated Git worktree"
+  ]
+}
