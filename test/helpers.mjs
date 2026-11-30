@@ -14,6 +14,7 @@ export const toolNames = [
 export const reverseToolNames = [
   'antigravity_start', 'antigravity_send', 'antigravity_wait', 'antigravity_cancel', 'antigravity_ping', 'antigravity_reply',
 ];
+export const collabToolNames = ['list', 'get', 'wait', 'create', 'checkout', 'diff', 'update'].map(name => `collab_task_${name}`);
 
 export function client({ command = process.execPath, args = [entry], env = minimalEnv, expectedTools = toolNames } = {}) {
   const child = spawn(command, args, { env, stdio: ['pipe', 'pipe', 'pipe'] });

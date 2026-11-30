@@ -12,6 +12,7 @@ const files = [
   'assets/logo.svg', 'README.md', 'server/binaries.mjs', 'server/codex-runner.mjs', 'server/index.mjs',
   'server/antigravity-acp.mjs', 'server/antigravity-login.mjs', 'server/dispatch-store.mjs', 'server/dispatch-tools.mjs', 'server/dispatch-worker.mjs',
   'server/review-schema.json', 'server/session-store.mjs', 'server/tools.mjs', 'server/worktree-manager.mjs',
+  'server/collab-store.mjs', 'server/collab-tools.mjs',
   'skills/codex-collab/SKILL.md', 'skills/codex-collab/references/collab-protocol.md',
   'skills/codex-review/SKILL.md', 'rules/AGENTS.md', 'mcp_config.json', 'plugin.json',
 ];
@@ -41,7 +42,7 @@ function install() {
     mcpServers: {
       [pluginName]: {
         command: process.execPath,
-        args: [join(target, 'server', 'index.mjs')],
+        args: [join(target, 'server', 'index.mjs'), '--client', 'antigravity'],
         env: { CODEX_BRIDGE_CODEX_BIN: codex },
       },
     },

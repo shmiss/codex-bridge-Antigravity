@@ -36,18 +36,17 @@ export async function gitRoot(cwd, signal) {
 
 export const validSlug = slug => /^[a-z0-9][a-z0-9-]{0,63}$/.test(slug);
 
-async function safeTreeParent(root, create = false) {
-  const parent = join(root, treeDir);
+async function safeTreeParent(parent, create = false) {
   if (create) await mkdir(parent).catch(error => { if (error.code !== 'EEXIST') throw error; });
   const info = await lstat(parent).catch(error => {
     if (error.code !== 'ENOENT') throw error;
   });
   if (info && !info.isDirectory()) throw new Error(`${treeDir} must be a real directory.`);
-  return parent;
+  return info ? realpath(parent) : parent;
 }
 
-export async function listWorktrees(root, signal) {
-  const parent = await safeTreeParent(root);
+export async function listWorktrees(root, signal, directory = join(root, treeDir)) {
+  const parent = await safeTreeParent(directory);
   const { stdout } = await git(root, ['worktree', 'list', '--porcelain', '-z'], signal);
   return stdout.split('\0\0').flatMap(record => {
     const fields = record.split('\0');
@@ -60,23 +59,28 @@ export async function listWorktrees(root, signal) {
   });
 }
 
-export async function taskWorktree(root, slug, signal) {
-  const existing = (await listWorktrees(root, signal)).find(tree => tree.task_slug === slug);
+export async function taskWorktree(root, slug, signal, base = 'HEAD', directory = join(root, treeDir)) {
+  const existing = (await listWorktrees(root, signal, directory)).find(tree => tree.task_slug === slug);
   if (existing) {
     if (await realpath(existing.worktree_path) !== existing.worktree_path) {
       throw new Error('Managed worktree path no longer points to its original directory.');
     }
     return existing;
   }
-  const worktree_path = join(await safeTreeParent(root, true), slug);
+  const worktree_path = join(await safeTreeParent(directory, true), slug);
   const branch_name = branchPrefix + slug;
-  await git(root, ['worktree', 'add', '-b', branch_name, '--', worktree_path, 'HEAD'], signal);
+  await git(root, ['worktree', 'add', '-b', branch_name, '--', worktree_path, base], signal);
   return { task_slug: slug, worktree_path, branch_name };
 }
 
-async function resolveCommit(root, ref, signal) {
+export async function resolveCommit(root, ref, signal) {
   const { stdout } = await git(root, ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`], signal);
   return stdout.trim();
+}
+
+export async function diffBetween(root, base, head, signal) {
+  const { stdout } = await git(root, ['diff', ...diffFlags, base, head, '--'], signal);
+  return boundPatch(stdout);
 }
 
 function boundPatch(patch) {

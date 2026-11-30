@@ -1,80 +1,83 @@
 # codex-bridge-Antigravity
 
-Local bridge for collaboration between Antigravity and Codex CLI. It exposes MCP tools for background tasks, isolated Git worktrees, and code review. The Codex-to-Antigravity entry point connects to Antigravity CLI over ACP.
+A local MCP bridge for **Codex, Antigravity, DeepSeek Harness (DSH), and WorkBuddy**. Start a Git task from any connected client, hand it to another client without restating the brief, and review the exact commit before merging. Each implementation happens in a dedicated Git worktree.
 
-连接 Antigravity 与 Codex CLI 的本地 MCP 桥接。支持后台派单、多轮续跑、独立工作树开发和差异审查。
+## Shared tasks
 
-## 安装
+Each task records its lead, implementer, reviewer, acceptance criteria, progress, and test results. Each client connects with its own identity. They share task state on one machine and can resume from the same task ID after a restart.
 
-需要 Node.js 20+、Git 和已登录的 Codex CLI。本项目在 macOS 上使用 Antigravity 桌面端和 Codex CLI `0.169.1` 验证。
+1. Create a task with `collab_task_create`. Provide the absolute Git workspace path, a task ID, a brief, and acceptance criteria. The bridge pins the current Git commit as the starting point.
+2. The lead uses `collab_task_update` with `assign` to delegate implementation or `handoff` to transfer the lead. Each update uses the latest `expected_revision`. After a conflict, read the task again before retrying.
+3. The implementer finds work with `collab_task_list` and `role: "implementer"`, then uses `collab_task_checkout` to get the task worktree. Run the tests, commit the changes, and use `submit` to record the commit, test results, and reviewer.
+4. The reviewer finds pending reviews with `role: "reviewer"`, reads the pinned patch with `collab_task_diff`, and records `approve` or `request_changes` against that commit. The reviewer must be a client that was never assigned implementation for this task. The user merges the approved commit.
+
+Use `collab_task_wait` to follow handoffs, progress, submissions, and reviews. Pass the last seen revision as `after_revision`, or use `0` to replay the history. Each response returns up to 50 events in order. Resume with its `cursor`, and fetch the next page immediately if `has_more` is true. A call can wait up to 25 seconds for the next change. WorkBuddy picks up work in an open conversation.
+
+## Install
+
+Use Node.js 20+ and Git. Install and sign in to Codex CLI or Antigravity CLI if you intend to run their background tasks.
 
 ```sh
 git clone https://github.com/shmiss/codex-bridge-Antigravity.git
 cd codex-bridge-Antigravity
-./scripts/install.sh
 ```
 
-脚本部署到 `~/.gemini/config/plugins/codex-bridge/`，写入当前机器的 Node、Codex 和入口脚本绝对路径。运行两次可验证幂等。可通过 `CODEX_BRIDGE_NODE_BIN` 和 `CODEX_BRIDGE_CODEX_BIN` 指定绝对路径。安装器只处理插件目录内的已知文件。Antigravity 中可刷新自定义项或重开 Agent 会话后检查插件和 MCP 工具。
-
-插件 ID 为 `codex-bridge`。在 Antigravity 的「Customizations → Installed」中打开插件的 MCP 标签，可查看工具。推荐先调用 `codex_ping` 核对环境，再使用 `codex_discuss` 做一次只读调用。
-
-## 使用
-
-| 工具 | 用途 |
+| Client | Setup |
 | --- | --- |
-| `codex_ping` | 核对可执行路径、版本、本地登录状态和内置模型目录 |
-| `codex_discuss` | 只读讨论和追问，返回可复用的 `session_id` |
-| `codex_delegate_task` | 默认在项目 `.codex-worktrees/` 下按任务隔离编码 |
-| `codex_review_diff` | 只读审查未提交、暂存或分支差异，返回结构化发现 |
-| `codex_manage_worktrees` | 列出、查看和清理干净且已合并的受管工作树 |
-| `codex_start` | 创建桥接会话，派发首个后台任务并立即返回两个 ID |
-| `codex_send` | 在同一桥接会话排队追加任务，继续 Codex 的上下文 |
-| `codex_wait` | 按游标查询某个任务的进度、结果或错误 |
-| `codex_cancel` | 请求取消某个排队或运行中的任务 |
+| **Antigravity** | Run `./scripts/install.sh`, then refresh the plugin or start a new conversation. Find the MCP tools under **Customizations → Installed → codex-bridge**. |
+| **Codex** | Run `node scripts/client-config.mjs codex`. Add the generated `multi_agent_bridge` entry to your Codex MCP configuration and start a new conversation. |
+| **DeepSeek Harness** | Run `npm pack` in this repository. Install the resulting `dsh-multi-agent-bridge-0.4.0.tgz` as a third-party plugin in DSH `0.2.2-rc.5`. For an existing local MCP setup, `node scripts/client-config.mjs dsh` generates a Cordis patch instead. |
+| **WorkBuddy** | Run `node scripts/client-config.mjs workbuddy`. Add the generated JSON as a custom stdio MCP connection, enable the tools, and open a conversation. |
 
-常用入口是 `codex-collab`，独立代码审查用 `codex-review`。传入同一绝对项目路径可复用桥接会话；继续工作树任务时也可传原 `task_slug`。建议将 `.codex-worktrees/` 加入项目的忽略规则。清理后 Git 分支会保留。未提交审查包含未跟踪文件，256 KiB 以上的差异应先缩小范围。
+The configuration generator prints the configuration for the current checkout. Use the same Git repository or a linked worktree across clients. The bridge stores shared records and worktrees in `~/.codex-bridge/collaboration-v1/` by default. Set the same absolute `CODEX_BRIDGE_COLLAB_DIR` in each client to use another location. The client identity comes from the launch configuration and assumes a single trusted local user.
 
-CLI 身份验证由 Codex 本机配置提供，`codex_ping` 的模型列表来自 CLI 内置目录。讨论与审查固定使用 `read-only`，委派默认使用 `workspace-write`。单次 Codex 回合超时默认十分钟，可通过 `CODEX_BRIDGE_TIMEOUT_MS` 调整。会话归属、后台任务输入、状态和最近进度保存在当前用户的私有目录，默认位于 `~/.gemini/antigravity/scratch/.codex-bridge-state/`，可以用绝对路径 `CODEX_BRIDGE_STATE_DIR` 覆盖。
+The Antigravity installer updates the plugin directory at `~/.gemini/config/plugins/codex-bridge/`. It can be rerun and accepts absolute paths in `CODEX_BRIDGE_NODE_BIN` and `CODEX_BRIDGE_CODEX_BIN`. It does not edit Antigravity's global `config.json`.
 
-### 后台派单
+## Background delegation
 
-1. 调用 `codex_start`，传入绝对 `workspace_path`、任务内容 `task`、唯一 `request_id`。默认 `kind: "discuss"` 为只读。写入任务显式使用 `kind: "delegate"`，必须有 Git 仓库并使用独立 worktree。
-2. 保存返回的 `session_id` 和 `request_id`。用 `codex_wait` 查询，传上次 `cursor` 获取之后的进度。`timeout_ms` 可设为 `0` 至 `25000`，只控制这次等待。终态包括 `succeeded`、`failed`、`aborted`。
-3. 调用 `codex_send`，传原 `session_id` 和新的 `request_id`。任务按顺序执行，沿用会话初始任务类型，也可在本轮显式覆盖 `kind`。同一请求因断连重试时，保持 ID 和内容一致。
-4. 要停止一个任务，用这对 ID 调用 `codex_cancel`，再用 `codex_wait` 确认。已经写进 worktree 的改动会保留，供审查或返工。
+The bridge also supports direct Codex and Antigravity delegation alongside the shared task workflow.
 
-后台进程独立于 MCP 连接。换会话或重连后，可用原 ID 查询进度。若后台进程本身意外退出，桥接器会保留任务记录和已创建的工作树，阻止自动重放。`codex_send` 在前一轮结束后执行。
+| Codex tool | Use |
+| --- | --- |
+| `codex_ping` | Check the local CLI, login, Git, and built-in model list. |
+| `codex_discuss` | Discuss a plan or code in a read-only session and resume it by ID. |
+| `codex_delegate_task` | Run a development task in an isolated worktree by default. |
+| `codex_review_diff` | Review staged, uncommitted, or branch changes in read-only mode. |
+| `codex_manage_worktrees` | List or inspect worktrees and remove clean, merged worktrees created by direct Codex delegation. |
+| `codex_start`, `codex_send`, `codex_wait`, `codex_cancel` | Start a background task, queue a follow-up, read progress, or request cancellation. |
 
-### 从 Codex 派单给 Antigravity
+Start a background task with an absolute `workspace_path`, a `task`, and a unique `request_id`. The default `kind` is `discuss`. Use `delegate` for implementation in a Git worktree. Keep the returned `session_id` and `request_id` so you can poll after reconnecting. Retry the same request with the same ID and input. Follow-ups run after the current turn finishes. When cancelling, poll for the final status before using the worktree.
 
-反向入口使用 Antigravity CLI 的 ACP 接口。它使用独立的本地 CLI 配置目录，默认位于桥接状态目录下的 `antigravity-profile`。桌面应用的会话和登录态由桌面应用管理。首次使用时，在终端执行一次登录，并根据 Google 的提示操作。
+The default Codex turn timeout is ten minutes. Set `CODEX_BRIDGE_TIMEOUT_MS` to change it, or set an absolute `CODEX_BRIDGE_STATE_DIR` to relocate the direct-delegation state. The default directory is `~/.gemini/antigravity/scratch/.codex-bridge-state/`. Worktrees from direct Codex delegation usually live under the project's `.codex-worktrees/` directory. Use a Git ignore rule for that directory if you use direct delegation.
+
+### Antigravity CLI as a worker
+
+Sign in to the bridge's isolated Antigravity CLI profile before delegating to it.
 
 ```sh
 node server/antigravity-login.mjs
 ```
 
-然后在同一源码目录为 Codex 注册反向入口，并新开 Codex 会话。
+Use `antigravity_ping` to check the binary and profile. Set `CODEX_BRIDGE_AGY_BIN` or `CODEX_BRIDGE_AGY_PROFILE_DIR` to use a different executable or profile path. If you only need the standalone reverse bridge in Codex, register it separately.
 
 ```sh
 codex mcp add antigravity_bridge -- "$(command -v node)" "$PWD/server/index.mjs" --backend antigravity
 ```
 
-`antigravity_ping` 输出 CLI 路径、版本和隔离配置目录。可通过绝对路径 `CODEX_BRIDGE_AGY_BIN` 指定 `agy`，或通过 `CODEX_BRIDGE_AGY_PROFILE_DIR` 指定另一个私有配置目录。登录和服务使用同一设置。
+Use `antigravity_start`, `antigravity_send`, `antigravity_wait`, and `antigravity_cancel` for background tasks. Discussion uses plan mode. Implementation uses an isolated Git worktree. When a turn returns `needs_input`, use `antigravity_reply` with the exact input ID and the user's decision for that operation.
 
-- `antigravity_start`、`antigravity_send`、`antigravity_wait`、`antigravity_cancel` 沿用后台派单的 ID 和游标用法。讨论使用 Antigravity 的计划模式，开发使用独立 Git worktree。反向会话的任务类型在首次派单时固定。
-- 开发任务请求权限时，`antigravity_wait` 返回 `needs_input`。由用户确认具体操作后，再调用 `antigravity_reply`，传入该回合及请求的 `input_id`，选择 `allow_once` 或 `reject`。两者都只作用于一次请求。
-- 两个方向都支持排队追加。重连后可读回任务状态，回复仍通过原桥接会话执行。
+## Verification status
 
-## 自测
+The automated suite exercises the four MCP identities against real temporary Git repositories, including lead handoff, event replay, isolated implementation, and independent review. Codex CLI has read a real shared task through MCP. The DSH host has installed the bundle in an isolated profile and loaded its MCP tools. The updated WorkBuddy and Antigravity desktop sessions still need live end-to-end verification.
 
 ```sh
-node --test test/bridge.test.mjs test/antigravity.test.mjs
+npm test
 node test/verify-installed.mjs
 node test/verify-installed.mjs --reverse
 ```
 
-自测用本机 CLI 检查环境和工具握手，用临时 Git 仓库及模拟执行器校验会话、审批、差异范围和进程回收。桌面端已实测 Antigravity → Codex 的会话续跑、worktree 委派和交叉审查。Codex → Antigravity 已验证真实 ACP 握手，登录后的模型回合仍待验证。
+Run the installation checks after installing the current Antigravity plugin build.
 
-## 许可证
+## License
 
 [MIT](LICENSE)

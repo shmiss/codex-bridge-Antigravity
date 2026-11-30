@@ -2,7 +2,7 @@
   "mcpServers": {
     "codex-bridge": {
       "command": "node",
-      "args": ["server/index.mjs"]
+      "args": ["server/index.mjs", "--client", "antigravity"]
     }
   }
 }

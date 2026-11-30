@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { client, minimalEnv, reverseToolNames, toolNames } from './helpers.mjs';
+import { client, collabToolNames, minimalEnv, reverseToolNames, toolNames } from './helpers.mjs';
 
 const root = join(homedir(), '.gemini', 'config', 'plugins', 'codex-bridge');
 const config = JSON.parse(readFileSync(join(root, 'mcp_config.json'), 'utf8'));
@@ -11,12 +11,12 @@ assert.deepEqual(Object.keys(config.mcpServers), ['codex-bridge']);
 const { command, args, env } = config.mcpServers['codex-bridge'];
 assert.deepEqual(Object.keys(config.mcpServers['codex-bridge']).sort(), ['args', 'command', 'env']);
 assert.ok(isAbsolute(command) && isAbsolute(env.CODEX_BRIDGE_CODEX_BIN));
-assert.deepEqual(args, [join(root, 'server', 'index.mjs')]);
+assert.deepEqual(args, [join(root, 'server', 'index.mjs'), '--client', 'antigravity']);
 const started = performance.now();
 const reverse = process.argv.includes('--reverse');
-const expectedTools = reverse ? reverseToolNames : toolNames;
+const expectedTools = reverse ? reverseToolNames : [...collabToolNames, ...toolNames];
 const server = client({
-  command, args: reverse ? [...args, '--backend', 'antigravity'] : args,
+  command, args: reverse ? [args[0], '--backend', 'antigravity'] : args,
   env: { ...minimalEnv, ...env }, expectedTools,
 });
 try {

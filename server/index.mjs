@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline';
 import { readFileSync } from 'node:fs';
+import { callCollab, clients, collabDefinitions } from './collab-tools.mjs';
 import { antigravityDefinitions, callDispatch, dispatchDefinitions } from './dispatch-tools.mjs';
 import { callTool, definitions } from './tools.mjs';
 
@@ -9,10 +10,15 @@ const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const plugin = JSON.parse(readFileSync(new URL('../plugin.json', import.meta.url), 'utf8'));
 const args = process.argv.slice(2);
 const reverse = args.length === 2 && args[0] === '--backend' && args[1] === 'antigravity';
-if (args.length && !reverse) throw new Error('Usage: node server/index.mjs [--backend antigravity]');
-const tools = reverse ? antigravityDefinitions : [...definitions, ...dispatchDefinitions];
+const actor = args.length === 2 && args[0] === '--client' && clients.includes(args[1]) ? args[1] : null;
+if (args.length && !reverse && !actor) throw new Error('Usage: node server/index.mjs [--backend antigravity | --client codex|antigravity|dsh|workbuddy]');
+const codexTools = [...definitions, ...dispatchDefinitions];
+const tools = actor
+  ? [...collabDefinitions, ...(actor === 'codex' ? [] : codexTools), ...(actor === 'antigravity' ? [] : antigravityDefinitions)]
+  : reverse ? antigravityDefinitions : codexTools;
 const toolNames = new Set(tools.map(tool => tool.name));
-const dispatched = new Set((reverse ? antigravityDefinitions : dispatchDefinitions).map(tool => tool.name));
+const dispatched = new Set([...antigravityDefinitions, ...dispatchDefinitions].map(tool => tool.name));
+const shared = new Set(collabDefinitions.map(tool => tool.name));
 let protocol;
 let stopping = false;
 
@@ -46,7 +52,11 @@ async function dispatch(message) {
   if (method === 'initialize') {
     if (typeof params?.protocolVersion !== 'string') return error(id, -32602, 'Missing protocolVersion.');
     protocol = versions.has(params.protocolVersion) ? params.protocolVersion : '2025-11-25';
-    return send({ id, result: { protocolVersion: protocol, capabilities: { tools: {} }, serverInfo: { name: reverse ? 'antigravity-bridge' : plugin.name, version: plugin.version } } });
+    const name = actor ? 'multi-agent-bridge' : reverse ? 'antigravity-bridge' : plugin.name;
+    return send({ id, result: {
+      protocolVersion: protocol, capabilities: { tools: {} }, serverInfo: { name, version: plugin.version },
+      ...(actor && { instructions: `This connection represents ${actor}. Check collab_task_list with your role to find work, and use collab_task_get before updating a task. Use collab_task_wait to follow task changes. Work in the checkout returned by collab_task_checkout, record observed tests, and review the exact submitted commit.` }),
+    } });
   }
   if (!protocol) return error(id, -32002, 'Initialize the server first.');
   if (method === 'ping') return send({ id, result: {} });
@@ -57,7 +67,8 @@ async function dispatch(message) {
 
   const controller = new AbortController();
   const invoke = dispatched.has(params.name) ? callDispatch : callTool;
-  const task = invoke(params.name, params.arguments ?? {}, controller.signal);
+  const input = params.arguments ?? {};
+  const task = shared.has(params.name) ? callCollab(params.name, input, actor, controller.signal) : invoke(params.name, input, controller.signal);
   pending.set(id, { controller, task });
   try {
     const value = await task;
