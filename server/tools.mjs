@@ -42,6 +42,7 @@ export const definitions = [
 
 function validate(rule, value, key) {
   if (rule.type === 'boolean' && typeof value === 'boolean') return;
+  if (rule.type === 'integer' && Number.isInteger(value) && value >= rule.minimum && value <= rule.maximum) return;
   if (rule.type === 'array' && Array.isArray(value) && value.length <= rule.maxItems) {
     value.forEach(item => validate(rule.items, item, `${key}[]`));
     return;
@@ -90,21 +91,23 @@ const handlers = {
     }
   },
 
-  async codex_discuss(args, signal) {
+  async codex_discuss(args, signal, hooks) {
     const cwd = await workspace(args.workspace_path);
     const state = await loadSession(args.session_id, cwd);
     const files = await contextFiles(cwd, args.context_files ?? []);
     const result = await conversation(args, cwd, cwd, {
       hasGit: Boolean(await gitRoot(cwd, signal)), sandbox: 'read-only', model: args.model,
+      onEvent: hooks.onEvent,
       prompt: `Discuss this request without making changes.\n${files.length ? `Read these workspace files first: ${JSON.stringify(files)}.\n` : ''}\n${args.prompt}`,
     }, state, signal);
     return { ...result, referenced_files: files };
   },
 
-  async codex_delegate_task(args, signal) {
+  async codex_delegate_task(args, signal, hooks) {
     const project = await workspace(args.workspace_path);
     const state = await loadSession(args.session_id, project);
     const root = await gitRoot(project, signal);
+    if (hooks.requireWorktree && !root) throw new Error('Asynchronous development requires a Git repository for worktree isolation.');
     const isolate = args.use_worktree ?? true;
     const taskSlug = args.task_slug ?? state.task_slug ?? `task-${randomUUID().slice(0, 12)}`;
     if (isolate && root && !validSlug(taskSlug)) throw new Error('Invalid worktree slug.');
@@ -112,8 +115,10 @@ const handlers = {
     return exclusive([key], async () => {
       const tree = isolate && root ? await taskWorktree(root, taskSlug, signal) : null;
       const cwd = tree?.worktree_path ?? project;
+      if (tree) hooks.onPrepared?.(tree);
       const result = await conversation(args, project, cwd, {
         hasGit: Boolean(root), sandbox: args.sandbox_mode ?? 'workspace-write',
+        onEvent: hooks.onEvent,
         prompt: `Implement the bounded task below in the working directory. Preserve unrelated changes. Leave commits, merges, pushes, and deployment to the caller. Report edits and tests with their observed results.\n\n${args.task_brief}`,
       }, { task_slug: tree?.task_slug }, signal);
       return {
@@ -155,9 +160,7 @@ const handlers = {
   },
 };
 
-export async function callTool(name, args, signal) {
-  const tool = definitions.find(entry => entry.name === name);
-  if (!tool) throw new Error('Unknown tool.');
+export function validateArguments(tool, args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Tool arguments must be an object.');
   for (const required of tool.inputSchema.required) {
     if (!Object.hasOwn(args, required)) throw new Error(`Missing argument: ${required}.`);
@@ -166,6 +169,12 @@ export async function callTool(name, args, signal) {
     if (!Object.hasOwn(tool.inputSchema.properties, key)) throw new Error(`Unexpected argument: ${key}.`);
     validate(tool.inputSchema.properties[key], value, key);
   }
+}
+
+export async function callTool(name, args, signal, hooks = {}) {
+  const tool = definitions.find(entry => entry.name === name);
+  if (!tool) throw new Error('Unknown tool.');
+  validateArguments(tool, args);
   const keys = args.session_id ? [`session:${args.session_id.toLowerCase()}`] : [];
-  return exclusive(keys, () => handlers[name](args, signal));
+  return exclusive(keys, () => handlers[name](args, signal, hooks));
 }

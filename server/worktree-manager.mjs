@@ -2,6 +2,7 @@ import { lstat, mkdir, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { binary } from './binaries.mjs';
 import { runProcess } from './codex-runner.mjs';
+import { worktreeHasDispatch } from './dispatch-store.mjs';
 
 const treeDir = '.codex-worktrees';
 const branchPrefix = 'codex-bridge/';
@@ -134,6 +135,7 @@ export async function inspectWorktree(root, tree, signal) {
 
 export async function cleanupWorktree(root, tree, signal) {
   const cwd = tree.worktree_path;
+  if (worktreeHasDispatch(root, tree.task_slug)) return { removed: false, message: 'A background task still uses this worktree. Wait for it to finish or cancel it first.' };
   if (await realpath(cwd) !== cwd) throw new Error('Managed worktree path has changed.');
   const { stdout } = await git(cwd, ['status', '--porcelain=v1', '--untracked-files=all', '--ignored=matching'], signal);
   if (stdout) return { removed: false, message: 'Worktree has modified, untracked or ignored files. Preserve or remove them before cleanup.' };

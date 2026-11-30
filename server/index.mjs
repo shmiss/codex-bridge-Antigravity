@@ -1,9 +1,18 @@
 import { createInterface } from 'node:readline';
+import { readFileSync } from 'node:fs';
+import { antigravityDefinitions, callDispatch, dispatchDefinitions } from './dispatch-tools.mjs';
 import { callTool, definitions } from './tools.mjs';
 
 const versions = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']);
 const pending = new Map();
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+const plugin = JSON.parse(readFileSync(new URL('../plugin.json', import.meta.url), 'utf8'));
+const args = process.argv.slice(2);
+const reverse = args.length === 2 && args[0] === '--backend' && args[1] === 'antigravity';
+if (args.length && !reverse) throw new Error('Usage: node server/index.mjs [--backend antigravity]');
+const tools = reverse ? antigravityDefinitions : [...definitions, ...dispatchDefinitions];
+const toolNames = new Set(tools.map(tool => tool.name));
+const dispatched = new Set((reverse ? antigravityDefinitions : dispatchDefinitions).map(tool => tool.name));
 let protocol;
 let stopping = false;
 
@@ -37,16 +46,18 @@ async function dispatch(message) {
   if (method === 'initialize') {
     if (typeof params?.protocolVersion !== 'string') return error(id, -32602, 'Missing protocolVersion.');
     protocol = versions.has(params.protocolVersion) ? params.protocolVersion : '2025-11-25';
-    return send({ id, result: { protocolVersion: protocol, capabilities: { tools: {} }, serverInfo: { name: 'codex-bridge', version: '0.1.0' } } });
+    return send({ id, result: { protocolVersion: protocol, capabilities: { tools: {} }, serverInfo: { name: reverse ? 'antigravity-bridge' : plugin.name, version: plugin.version } } });
   }
   if (!protocol) return error(id, -32002, 'Initialize the server first.');
   if (method === 'ping') return send({ id, result: {} });
-  if (method === 'tools/list') return send({ id, result: { tools: definitions } });
+  if (method === 'tools/list') return send({ id, result: { tools } });
   if (method !== 'tools/call') return error(id, -32601, 'Method not found.');
   if (typeof params?.name !== 'string') return error(id, -32602, 'Tool name is required.');
+  if (!toolNames.has(params.name)) return send({ id, result: result({ message: 'Unknown tool.' }, true) });
 
   const controller = new AbortController();
-  const task = callTool(params.name, params.arguments ?? {}, controller.signal);
+  const invoke = dispatched.has(params.name) ? callDispatch : callTool;
+  const task = invoke(params.name, params.arguments ?? {}, controller.signal);
   pending.set(id, { controller, task });
   try {
     const value = await task;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -58,7 +58,7 @@ test('manifest, server keys, skill frontmatter and rules comply with section 3',
   assert.ok(!rules.startsWith('---') && Buffer.byteLength(rules) < 1536);
 });
 
-test('minimum environment discovers real Codex and Git, and lists five tools within 500 ms', async t => {
+test('minimum environment discovers real Codex and Git, and lists nine tools within 500 ms', async t => {
   const started = performance.now();
   const server = client();
   t.after(() => server.close());
@@ -193,4 +193,99 @@ test('stdin disconnect reaps an in-flight Codex process and its descendant', asy
   assert.deepEqual(await server.close(), [0, null]);
   await pending;
   await assertStopped(event);
+});
+
+async function poll(server, session_id, request_id, done, cursor = 0) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const state = await server.tool('codex_wait', { session_id, request_id, cursor, timeout_ms: 250 });
+    if (done(state)) return state;
+    cursor = state.cursor;
+  }
+  throw new Error(`Timed out waiting for dispatch ${request_id}.`);
+}
+
+const terminal = state => ['succeeded', 'failed', 'aborted'].includes(state.status);
+
+test('async dispatch is idempotent across clients and drains its queue after reconnect', async t => {
+  const env = fixture(t);
+  const a = env.start();
+  const b = env.start();
+  await Promise.all([a.handshake(), b.handshake()]);
+  const args = { workspace_path: env.project, request_id: 'first', task: 'FIXTURE_SLOW' };
+  const [first, duplicate] = await Promise.all([a.tool('codex_start', args), b.tool('codex_start', args)]);
+  assert.equal(first.session_id, duplicate.session_id);
+  assert.ok(['queued', 'running'].includes(first.status));
+  const { session_id } = first;
+  await assert.rejects(a.tool('codex_start', { ...args, task: 'different prompt' }), /already belongs/);
+  const send = { session_id, request_id: 'second', task: 'Follow up' };
+  const second = await b.tool('codex_send', send);
+  assert.equal(second.status, 'queued');
+  await a.tool('codex_send', send);
+  await assert.rejects(b.tool('codex_send', { ...send, task: 'different prompt' }), /already belongs/);
+
+  const progress = await poll(a, session_id, 'first', state => state.events.some(event => event.type === 'codex_session_started'));
+  assert.equal(progress.status, 'running');
+  await Promise.all([a.close(), b.close()]);
+  const reopened = env.start();
+  await reopened.handshake();
+  const finished = await poll(reopened, session_id, 'first', terminal, progress.cursor);
+  assert.equal(finished.status, 'succeeded');
+  assert.ok(finished.events.every(event => event.cursor > progress.cursor));
+  assert.equal(finished.result.reply, 'initial fixture response');
+  const next = await poll(reopened, session_id, 'second', terminal);
+  assert.equal(next.status, 'succeeded');
+  assert.equal(next.result.reply, 'continued fixture response');
+  assert.equal(next.codex_session_id, finished.codex_session_id);
+  assert.equal(env.events().length, 2);
+});
+
+test('async cancellation stops an isolated running task and skips a cancelled queued turn', async t => {
+  const env = fixture(t);
+  git(env.project, 'init', '-q', '-b', 'main');
+  writeFileSync(join(env.project, 'baseline.txt'), 'baseline\n');
+  git(env.project, 'add', 'baseline.txt');
+  git(env.project, 'commit', '-qm', 'Initial');
+  const server = env.start();
+  await server.handshake();
+  const { session_id } = await server.tool('codex_start', {
+    workspace_path: env.project, request_id: 'develop', kind: 'delegate', task: 'FIXTURE_WRITE FIXTURE_STALL',
+  });
+  const running = await poll(server, session_id, 'develop', state => state.events.some(event => event.type === 'turn_started'));
+  assert.ok(running.worktree_path);
+  assert.ok(running.events.some(event => event.type === 'worktree_ready') || running.branch_name);
+  assert.ok(!existsSync(join(env.project, 'fixture-result.txt')));
+  const cleanup = await server.tool('codex_manage_worktrees', {
+    workspace_path: env.project, action: 'cleanup', task_slug: basename(running.worktree_path),
+  });
+  assert.equal(cleanup.removed, false);
+  assert.match(cleanup.message, /background task/);
+  await server.tool('codex_send', { session_id, request_id: 'skip', task: 'Queued Codex prompt' });
+  assert.equal((await server.tool('codex_cancel', { session_id, request_id: 'skip' })).cancellation_requested, true);
+  const cancel = await server.tool('codex_cancel', { session_id, request_id: 'develop' });
+  assert.ok(cancel.cancellation_requested || cancel.status === 'aborted');
+  const result = await poll(server, session_id, 'develop', terminal);
+  assert.equal(result.status, 'aborted');
+  assert.equal(result.worktree_path, running.worktree_path);
+  assert.ok(existsSync(join(result.worktree_path, 'fixture-result.txt')));
+  assert.equal((await poll(server, session_id, 'skip', terminal)).status, 'aborted');
+  assert.equal(env.events().length, 1);
+  await assertStopped(env.events()[0]);
+});
+
+test('async writes require Git and a failed turn preserves the worktree for inspection', async t => {
+  const env = fixture(t);
+  const server = env.start();
+  await server.handshake();
+  const args = { workspace_path: env.project, request_id: 'failure', kind: 'delegate', task: 'FIXTURE_WRITE FIXTURE_FAIL' };
+  await assert.rejects(server.tool('codex_start', args), /requires a Git repository/);
+  assert.deepEqual(env.events(), []);
+  git(env.project, 'init', '-q', '-b', 'main');
+  git(env.project, 'commit', '-qm', 'Initial', '--allow-empty');
+  const { session_id } = await server.tool('codex_start', args);
+  const failure = await poll(server, session_id, 'failure', terminal);
+  assert.equal(failure.status, 'failed');
+  assert.match(failure.error.message, /did not complete/);
+  assert.ok(failure.codex_session_id);
+  assert.ok(existsSync(join(failure.worktree_path, 'fixture-result.txt')));
+  assert.ok(!existsSync(join(env.project, 'fixture-result.txt')));
 });

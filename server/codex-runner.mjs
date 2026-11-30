@@ -11,7 +11,7 @@ export function codexBinary() {
   return path;
 }
 
-export function runProcess(bin, args, { cwd, input, signal, timeout = timeoutDefault } = {}) {
+export function runProcess(bin, args, { cwd, input, signal, timeout = timeoutDefault, onLine } = {}) {
   signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, {
@@ -39,7 +39,17 @@ export function runProcess(bin, args, { cwd, input, signal, timeout = timeoutDef
     child.stdout.setEncoding('utf8').on('data', chunk => {
       if (failure) return;
       stdout += chunk;
-      if (stdout.length > outputLimit) stop(new Error('Codex output limit exceeded.'));
+      try {
+        if (onLine) {
+          const lines = stdout.split('\n');
+          stdout = lines.pop();
+          for (const line of lines) {
+            if (line.length > outputLimit) throw new Error('Codex output line limit exceeded.');
+            onLine(line);
+          }
+        }
+        if (stdout.length > outputLimit) stop(new Error('Codex output limit exceeded.'));
+      } catch (error) { stop(error); }
     });
     child.stderr.setEncoding('utf8').on('data', chunk => { stderr = (stderr + chunk).slice(-8192); });
     child.stdin.on('error', () => {});
@@ -48,6 +58,9 @@ export function runProcess(bin, args, { cwd, input, signal, timeout = timeoutDef
       clearTimeout(timer);
       clearTimeout(killTimer);
       signal?.removeEventListener('abort', abort);
+      if (!failure && onLine && stdout) {
+        try { onLine(stdout); } catch (error) { return reject(error); }
+      }
       if (failure) {
         killGroup('SIGKILL');
         reject(failure);
@@ -109,27 +122,32 @@ export function execArgs({ cwd, sandbox, hasGit, sessionId, model, outputSchema 
   return args;
 }
 
+export function turnTimeout() {
+  const configuredTimeout = Number(process.env.CODEX_BRIDGE_TIMEOUT_MS);
+  return Number.isInteger(configuredTimeout) && configuredTimeout >= 100 && configuredTimeout <= 3_600_000
+    ? configuredTimeout : timeoutDefault;
+}
+
 export async function runCodex(options) {
   const started = Date.now();
-  const configuredTimeout = Number(process.env.CODEX_BRIDGE_TIMEOUT_MS);
-  const timeout = Number.isInteger(configuredTimeout) && configuredTimeout >= 100 && configuredTimeout <= 3_600_000
-    ? configuredTimeout : timeoutDefault;
-  const { code, stdout, stderr } = await runProcess(codexBinary(), execArgs(options), {
-    cwd: options.cwd, input: options.prompt, signal: options.signal, timeout,
-  });
+  const timeout = turnTimeout();
   let id = options.sessionId;
   let reply = '';
   let completed = false;
   let failure = '';
-  for (const line of stdout.split('\n')) {
-    if (!line.trim()) continue;
+  function onLine(line) {
+    if (!line.trim()) return;
     let event;
     try { event = JSON.parse(line); } catch { throw new Error('Codex emitted invalid JSONL.'); }
     if (event.type === 'thread.started') id = event.thread_id;
     if (event.type === 'item.completed' && event.item?.type === 'agent_message') reply = event.item.text;
     if (event.type === 'turn.completed') completed = true;
     if (event.type === 'turn.failed') failure = String(event.error?.message || 'Turn failed.');
+    options.onEvent?.(event);
   }
+  const { code, stderr } = await runProcess(codexBinary(), execArgs(options), {
+    cwd: options.cwd, input: options.prompt, signal: options.signal, timeout, onLine,
+  });
   if (code !== 0 || failure || !completed) {
     throw new Error(`Codex did not complete the turn (exit ${code ?? 'signal'}). ${errorHint(failure + stderr)}`);
   }

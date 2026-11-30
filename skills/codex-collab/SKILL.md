@@ -11,4 +11,6 @@ description: >-
 3. **交叉审查**。用 `codex_manage_worktrees` 的 `diff` 查看委派差异并亲自运行测试。返工时重复使用原 `session_id` 和 `task_slug`。用 `codex_review_diff` 审查 Antigravity 的变更，修复高优先级问题后再合并。
 4. **清理与交付**。确认工作树干净且提交已合并后，调用 `codex_manage_worktrees` 的 `cleanup`。交付摘要包含实际改动、测试结果、未解决问题和剩余工作树。
 
+耗时较长的任务用 `codex_start` 后台派单，传入唯一 `request_id`。需要写入时设置 `kind: "delegate"`，让桥接器创建工作树。保存桥接返回的 `session_id` 和 `request_id`。用 `codex_wait` 的 `cursor` 增量查进度，返工用 `codex_send` 在同会话排队，停止用 `codex_cancel` 并再次查询确认。后台会话 ID 用于这四个工具，短调用仍使用 Codex CLI 会话 ID。
+
 任务模板与审查标准见 [collab-protocol.md](references/collab-protocol.md)。

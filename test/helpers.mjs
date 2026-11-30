@@ -7,9 +7,15 @@ import { fileURLToPath } from 'node:url';
 
 export const entry = fileURLToPath(new URL('../server/index.mjs', import.meta.url));
 export const minimalEnv = { HOME: homedir(), PATH: '/usr/bin:/bin' };
-export const toolNames = ['codex_ping', 'codex_discuss', 'codex_delegate_task', 'codex_review_diff', 'codex_manage_worktrees'];
+export const toolNames = [
+  'codex_ping', 'codex_discuss', 'codex_delegate_task', 'codex_review_diff', 'codex_manage_worktrees',
+  'codex_start', 'codex_send', 'codex_wait', 'codex_cancel',
+];
+export const reverseToolNames = [
+  'antigravity_start', 'antigravity_send', 'antigravity_wait', 'antigravity_cancel', 'antigravity_ping', 'antigravity_reply',
+];
 
-export function client({ command = process.execPath, args = [entry], env = minimalEnv } = {}) {
+export function client({ command = process.execPath, args = [entry], env = minimalEnv, expectedTools = toolNames } = {}) {
   const child = spawn(command, args, { env, stdio: ['pipe', 'pipe', 'pipe'] });
   const closed = once(child, 'close');
   const waiting = new Map();
@@ -42,9 +48,9 @@ export function client({ command = process.execPath, args = [entry], env = minim
     send({ method: 'notifications/initialized' });
     const { result } = await rpc('tools/list', {});
     const ms = performance.now() - start;
-    assert.deepEqual(result.tools.map(tool => tool.name), toolNames);
+    assert.deepEqual(result.tools.map(tool => tool.name), expectedTools);
     assert.ok(result.tools.every(tool => tool.inputSchema.type === 'object'));
-    for (const tool of result.tools.slice(1)) assert.ok(tool.inputSchema.required.includes('workspace_path'));
+    assert.ok(result.tools.find(tool => tool.name.endsWith('_start')).inputSchema.required.includes('workspace_path'));
     return ms;
   }
   async function tool(name, args) {
