@@ -66,5 +66,5 @@ export function client({ command = process.execPath, args = [entry], env = minim
     child.stdin.end();
     return closed;
   }
-  return { handshake, tool, close };
+  return { handshake, rpc, tool, close };
 }

@@ -15,6 +15,18 @@ All 37 regression tests passed with the macOS sandbox case enabled, with zero sk
 
 In this environment DSH's shell shim referred to a missing Node installation. The CLI shipped with the desktop application worked. During native installation pnpm reported unresolved peer declarations for host-provided DSH components. The subsequent tools/list exchange was observed from the native host. WorkBuddy's bundled CLI required its lite worker entry point. The Antigravity and WorkBuddy desktop windows in use were left open.
 
+## Computer Use receipt
+
+On December 3, 2026 an MCP test client with the Antigravity identity assigned a UI check to Codex in a temporary Git repository. A separately started Codex agent acknowledged the assignment and used its own browser tool in a new Chrome tab. It observed “等待操作”, clicked “生成验收回执”, read the newly generated value `CU-8A6D8996` and wrote it to the task as a progress event. The lead's independent MCP read returned the same value and identified Codex as the reporter.
+
+The browser rejected the original file URL. The successful attempt used a temporary loopback HTTP page. This exercises a connected Codex receiver with browser tools. Desktop auto-wakeup, browser access in background `codex exec` or `agy acp`, native-app controls, and UI execution by the other three receiving hosts still need separate trials.
+
+## Agent manual verification
+
+Four independent stdio test connections read all seven manual resources. All 23 JSON examples were extracted from the Markdown and sent to the bridge using temporary paths, actual revisions and returned IDs. The 16 shared-task examples ran against real Git. The main checkout stayed clean through review, both tests passed after the merge, cleanup removed the task worktree and the fourth identity read back the archive at revision 11. The bridge rejected self-review, a stale revision and an attempt to record a merge before integration.
+
+The two Computer Use examples exercised assignment, blocking and a simulated progress receipt. The separate browser test above provides the live UI evidence. The five direct-provider and review examples ran with a CLI test double in a temporary repository.
+
 ## Observed delivery
 
 Four MCP connections carried the roles. Codex was a real model. The Antigravity lead, WorkBuddy reviewer and DSH successor were test clients using the production stdio entry points. A driver performed the local Git merge in the disposable repository.

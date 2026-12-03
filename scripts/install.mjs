@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { codexBinary } from '../server/codex-runner.mjs';
+import { manualPaths } from '../server/agent-manual.mjs';
 
 const source = fileURLToPath(new URL('../', import.meta.url));
 const pluginName = 'codex-bridge';
@@ -15,9 +16,8 @@ const files = [
   'server/collab-store.mjs', 'server/collab-tools.mjs', 'server/workspace-tools.mjs',
   'server/workspace-inspect.mjs', 'server/workspace-baseline.mjs',
   'server/collab-workflow.mjs', 'server/collab-delivery.mjs', 'server/collab-evidence.mjs',
-  'server/collab-pickup.mjs', 'scripts/pickup.mjs', 'docs/pilot.md', 'docs/acceptance.md', 'scripts/doctor.mjs',
-  'skills/codex-collab/SKILL.md', 'skills/codex-collab/references/collab-protocol.md',
-  'skills/codex-review/SKILL.md', 'rules/AGENTS.md', 'mcp_config.json', 'plugin.json',
+  'server/collab-pickup.mjs', 'scripts/pickup.mjs', 'scripts/doctor.mjs', 'server/agent-manual.mjs',
+  ...manualPaths, 'rules/AGENTS.md', 'mcp_config.json', 'plugin.json',
 ];
 
 function loadIfPresent(path) {

@@ -2,6 +2,8 @@
 
 This release candidate builds on 0.4 and its workspace preflight update. Each participant uses a separate client identity on the same trusted developer machine. Use an independent repository or worktree for acceptance runs.
 
+For instructions to give a model in a connected client, open the [agent quick start](../skills/codex-collab/SKILL.md). The MCP server also publishes it as a Markdown resource named **Agent quick start**.
+
 ## Install the same artifact on each client
 
 Run `npm pack --ignore-scripts` from the release commit using npm 10.9.2 for the reference build. Compare the SHA-256 of the resulting tarball with the delivered checksum. Extract the tarball to a permanent directory; Node paths produced by the configuration generator point into that directory. The bridge and installer run on Node 20+ using built-in modules. The native DSH bundle also needs its declared DSH MCP client dependency. DSH resolves that dependency when it installs the package.

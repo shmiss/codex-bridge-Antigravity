@@ -2,6 +2,12 @@
 
 A local MCP bridge for **Codex, Antigravity, DeepSeek Harness (DSH), and WorkBuddy**. Start a Git task from any connected client, hand it to another client without restating the brief, and review the exact commit before merging. Shared tasks use dedicated Git worktrees.
 
+## Give this to your agent
+
+> Open the bridge's **Agent quick start** from its MCP resources (or read `skills/codex-collab/SKILL.md` in the installed package). Check which identity and tools this connection exposes. In the project I specify, read my assigned task, follow its acceptance criteria and report what you observed.
+
+The [agent quick start](skills/codex-collab/SKILL.md) links to runnable [shared-task calls by role](skills/codex-collab/references/collab-protocol.md), [direct model sessions](skills/codex-collab/references/provider-tools.md) and [UI checks using the receiving agent's own Computer Use](skills/codex-collab/references/computer-use.md). On clients with MCP resource support, use `resources/list` and read a listed URI with `resources/read`. The same files ship in the package for hosts that only expose MCP tools and can read local files.
+
 ## Starting from a folder
 
 Read-only Codex discussion works in an ordinary folder. Before delegating edits, call `collab_workspace_inspect` with the absolute `workspace_path`.

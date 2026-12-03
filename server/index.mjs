@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline';
 import { readFileSync } from 'node:fs';
+import { manualResources, readManualPage } from './agent-manual.mjs';
 import { callCollab, clients, collabDefinitions } from './collab-tools.mjs';
 import { antigravityDefinitions, callDispatch, dispatchDefinitions } from './dispatch-tools.mjs';
 import { callTool, definitions } from './tools.mjs';
@@ -57,13 +58,24 @@ async function dispatch(message) {
     protocol = versions.has(params.protocolVersion) ? params.protocolVersion : '2025-11-25';
     const name = actor ? 'multi-agent-bridge' : reverse ? 'antigravity-bridge' : plugin.name;
     return send({ id, result: {
-      protocolVersion: protocol, capabilities: { tools: {} }, serverInfo: { name, version: plugin.version },
-      ...(actor && { instructions: `This connection represents ${actor}. Inspect the workspace before delegation and show the baseline preview before creating a repository. Find assignments with collab_task_list. Acknowledge a pickup with collab_task_update and follow changes with collab_task_wait. Implement in the task checkout and review the exact submitted commit. After the user merges, use collab_task_deliver to record the target branch, clean the worktree and archive.` }),
+      protocolVersion: protocol, capabilities: { tools: {}, resources: {} }, serverInfo: { name, version: plugin.version },
+      instructions: (actor
+        ? `This connection represents ${actor}. Inspect the workspace before delegation and show the baseline preview before creating a repository. Find assignments with collab_task_list. Acknowledge a pickup with collab_task_update and follow changes with collab_task_wait. Implement in the task checkout and review the exact submitted commit. After the user merges, use collab_task_deliver to record the target branch, clean the worktree and archive. `
+        : `This connection runs direct ${reverse ? 'Antigravity' : 'Codex'} sessions. `) +
+        `Read the agent manual via resources/list and resources/read. Start at ${manualResources[0].uri} (also installed at skills/codex-collab/SKILL.md).`,
     } });
   }
   if (!protocol) return error(id, -32002, 'Initialize the server first.');
   if (method === 'ping') return send({ id, result: {} });
   if (method === 'tools/list') return send({ id, result: { tools } });
+  if (method === 'resources/list') return send({ id, result: { resources: manualResources } });
+  if (method === 'resources/templates/list') return send({ id, result: { resourceTemplates: [] } });
+  if (method === 'resources/read') {
+    if (typeof params?.uri !== 'string') return error(id, -32602, 'A manual resource URI is required.');
+    const page = readManualPage(params.uri);
+    if (!page) return error(id, -32002, 'Manual resource not found.');
+    return send({ id, result: { contents: [page] } });
+  }
   if (method !== 'tools/call') return error(id, -32601, 'Method not found.');
   if (typeof params?.name !== 'string') return error(id, -32602, 'Tool name is required.');
   if (!toolNames.has(params.name)) return send({ id, result: result({ message: 'Unknown tool.' }, true) });
