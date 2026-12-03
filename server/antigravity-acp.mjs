@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process';
-import { accessSync, constants, lstatSync, mkdirSync, realpathSync } from 'node:fs';
+import { accessSync, constants, lstatSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { binary, childEnv } from './binaries.mjs';
 import { runProcess, turnTimeout } from './codex-runner.mjs';
 import { stateDirectory } from './dispatch-store.mjs';
+
+const { name, version } = JSON.parse(readFileSync(new URL('../plugin.json', import.meta.url), 'utf8'));
 
 export function antigravityBinary() {
   const bundled = '/Applications/Gemini.app/Contents/Helpers/agy';
@@ -203,7 +205,7 @@ export async function runAntigravity({ cwd, task, kind, previousId, signal, onSe
   signal.addEventListener('abort', abort, { once: true });
   try {
     const init = await peer.request('initialize', {
-      protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: 'codex-bridge', version: '0.3.0' },
+      protocolVersion: 1, clientCapabilities: {}, clientInfo: { name, version },
     });
     if (init?.protocolVersion !== 1) throw new Error('Antigravity did not negotiate ACP protocol version 1.');
     const capabilities = init.agentCapabilities ?? {};

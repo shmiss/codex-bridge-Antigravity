@@ -37,7 +37,7 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line', line =
     } else complete('permission denied');
     return;
   }
-  trace({ method, cwd: params?.cwd, mode, sessionId: params?.sessionId });
+  trace({ method, cwd: params?.cwd, mode, sessionId: params?.sessionId, clientInfo: params?.clientInfo });
   if (method === 'initialize') return result(id, { protocolVersion: 1, agentCapabilities: { sessionCapabilities: { resume: {} } } });
   if (method === 'session/new') {
     if (process.env.FIXTURE_ACP_AUTH_REQUIRED) {

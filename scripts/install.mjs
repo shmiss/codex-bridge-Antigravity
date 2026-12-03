@@ -10,7 +10,7 @@ const source = fileURLToPath(new URL('../', import.meta.url));
 const pluginName = 'codex-bridge';
 const target = join(homedir(), '.gemini', 'config', 'plugins', pluginName);
 const files = [
-  'assets/logo.svg', 'README.md', 'server/binaries.mjs', 'server/codex-runner.mjs', 'server/index.mjs',
+  'assets/logo.svg', 'README.md', 'LICENSE', 'server/binaries.mjs', 'server/codex-runner.mjs', 'server/index.mjs',
   'server/antigravity-acp.mjs', 'server/antigravity-login.mjs', 'server/dispatch-store.mjs', 'server/dispatch-tools.mjs', 'server/dispatch-worker.mjs',
   'server/review-schema.json', 'server/session-store.mjs', 'server/tools.mjs', 'server/worktree-manager.mjs',
   'server/collab-store.mjs', 'server/collab-tools.mjs', 'server/workspace-tools.mjs',

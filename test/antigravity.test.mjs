@@ -73,6 +73,9 @@ test('reverse MCP exposes Antigravity tools and resumes the same ACP session acr
   assert.equal(first.result.reply, 'ACP_BRIDGE_123');
   assert.equal(second.result.reply, first.result.reply);
   assert.equal(first.antigravity_session_id, second.antigravity_session_id);
+  const manifest = JSON.parse(readFileSync(new URL('../plugin.json', import.meta.url), 'utf8'));
+  assert.deepEqual(env.trace().find(item => item.method === 'initialize').clientInfo,
+    { name: manifest.name, version: manifest.version });
   assert.ok(env.trace().some(item => item.method === 'session/resume' && item.sessionId === first.antigravity_session_id));
   assert.ok(env.trace().filter(item => item.method === 'session/prompt').every(item => item.mode === 'plan'));
   await resumed.tool('antigravity_send', { session_id, request_id: 'request-permission', task: 'PERMISSION' });
