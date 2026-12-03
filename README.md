@@ -35,14 +35,24 @@ Each task records its lead, implementer, reviewer, acceptance criteria, progress
 
 Use `collab_task_wait` to follow handoffs, progress, submissions, and reviews. Pass the last seen revision as `after_revision`, or use `0` to replay the history. Each response returns up to 50 events in order. Resume with its `cursor`, and fetch the next page immediately if `has_more` is true. A call can wait up to 25 seconds for the next change. WorkBuddy picks up work in an open conversation.
 
-In the 0.5 pilot, workers acknowledge assignments and report blockers. A lead can split parallel work into dependent tasks, require a machine check of the submitted commit and record the branch where the user merged it. The task summary reports elapsed time, rework and recorded human interventions. See the [pilot guide](docs/pilot.md) for the tool arguments and acceptance procedure.
+In version 0.5, workers acknowledge assignments and report blockers. A lead can split parallel work into dependent tasks, require a machine check of the submitted commit and record the branch where the user merged it. The task summary reports elapsed time, rework and recorded human interventions. See the [pilot guide](docs/pilot.md) for the tool arguments and acceptance procedure.
 
 ## Install
 
 Use Node.js 20+ and Git. Install and sign in to Codex CLI or Antigravity CLI if you intend to run their background tasks.
 
+Download the package and SHA256SUMS from the [v0.5.0 release](https://github.com/shmiss/codex-bridge-Antigravity/releases/tag/v0.5.0). On macOS, run the following from the download directory before extracting the package to a permanent location.
+
 ```sh
-git clone https://github.com/shmiss/codex-bridge-Antigravity.git
+shasum -a 256 -c SHA256SUMS
+tar -xzf dsh-multi-agent-bridge-0.5.0.tgz
+cd package
+```
+
+To install from the matching source instead, check out the release tag.
+
+```sh
+git clone --branch v0.5.0 https://github.com/shmiss/codex-bridge-Antigravity.git
 cd codex-bridge-Antigravity
 ```
 
@@ -50,7 +60,7 @@ cd codex-bridge-Antigravity
 | --- | --- |
 | **Antigravity** | Run `./scripts/install.sh`, then refresh the plugin or start a new conversation. Find the MCP tools under **Customizations → Installed → codex-bridge**. |
 | **Codex** | Run `node scripts/client-config.mjs codex`. Add the generated `multi_agent_bridge` entry to your Codex MCP configuration and start a new conversation. |
-| **DeepSeek Harness** | Run `npm pack --ignore-scripts` and install `dsh-multi-agent-bridge-0.5.0-rc.1.tgz` as a third-party plugin in DSH `0.2.2-rc.5`. For an existing local MCP setup, `node scripts/client-config.mjs dsh` generates a Cordis patch. |
+| **DeepSeek Harness** | Run `npm pack --ignore-scripts` and install `dsh-multi-agent-bridge-0.5.0.tgz` as a third-party plugin in DSH `0.2.2-rc.5`. For an existing local MCP setup, `node scripts/client-config.mjs dsh` generates a Cordis patch. |
 | **WorkBuddy** | Run `node scripts/client-config.mjs workbuddy`. Add the generated JSON as a custom stdio MCP connection, enable the tools, and open a conversation. |
 
 The configuration generator prints the configuration for the current checkout. Use the same Git repository or a linked worktree across clients. The bridge stores shared records and worktrees in `~/.codex-bridge/collaboration-v1/` by default. Set the same absolute `CODEX_BRIDGE_COLLAB_DIR` in each client to use another location. The client identity comes from the launch configuration and assumes a single trusted local user.

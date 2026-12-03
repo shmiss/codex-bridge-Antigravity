@@ -1,6 +1,6 @@
 # Local pilot guide
 
-This release candidate builds on 0.4 and its workspace preflight update. Each participant uses a separate client identity on the same trusted developer machine. Use an independent repository or worktree for acceptance runs.
+Version 0.5.0 builds on 0.4 and its workspace preflight update. Each participant uses a separate client identity on the same trusted developer machine. Use an independent repository or worktree for acceptance runs.
 
 For instructions to give a model in a connected client, open the [agent quick start](../skills/codex-collab/SKILL.md). The MCP server also publishes it as a Markdown resource named **Agent quick start**.
 
@@ -12,7 +12,7 @@ Run `npm pack --ignore-scripts` from the release commit using npm 10.9.2 for the
 | --- | --- |
 | Antigravity | From the extracted package run `./scripts/install.sh`, refresh the plugin in a testing client, and use its tools panel. The installer updates the plugin directory under the selected home. |
 | Codex | Generate the stdio entry with `node scripts/client-config.mjs codex`. In a testing session, ask for the task ID and the acceptance criteria from `collab_task_get`. |
-| DSH | In the test profile run `dsh plugin --profile headless add /absolute/path/dsh-multi-agent-bridge-0.5.0-rc.1.tgz`. Then run a new task in that profile. The native adapter targets DSH 0.2.2-rc.5. The desktop bundle on macOS also provides its own `runtime/cli/bin/dsh` launcher. |
+| DSH | In the test profile run `dsh plugin --profile headless add /absolute/path/dsh-multi-agent-bridge-0.5.0.tgz`. Then run a new task in that profile. The native adapter targets DSH 0.2.2-rc.5. The desktop bundle on macOS also provides its own `runtime/cli/bin/dsh` launcher. |
 | WorkBuddy | Add the JSON from `node scripts/client-config.mjs workbuddy` as a stdio MCP connection in a testing client. In a conversation, look up the assigned task and acknowledge it. |
 
 ## Select the worker settings
