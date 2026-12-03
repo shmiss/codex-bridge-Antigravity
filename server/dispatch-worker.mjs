@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runAntigravity } from './antigravity-acp.mjs';
-import { sessionPattern } from './codex-runner.mjs';
+import { modelOverrides, sessionPattern } from './codex-runner.mjs';
 import { saveSession } from './session-store.mjs';
 import { callTool } from './tools.mjs';
 import { changedFiles, gitRoot, taskWorktree } from './worktree-manager.mjs';
@@ -41,6 +41,8 @@ async function run(jobs, job) {
   const edit = request.payload.kind === 'delegate';
   const workspace_path = session.workspace;
   const session_id = previousContext(jobs, request.id, 'codex_session_id');
+  const lastSettings = previousContext(jobs, request.id, 'model_settings');
+  const requested = { ...modelOverrides(session.initial.payload), ...lastSettings?.requested, ...modelOverrides(request.payload) };
   function update(type, fields, details) {
     state = updateState(session, request, state, type, fields, details);
   }
@@ -52,7 +54,8 @@ async function run(jobs, job) {
 
   active = new AbortController();
   const { signal } = active;
-  update('running', { status: 'running', started_at: Date.now() });
+  update('running', { status: 'running', started_at: Date.now(),
+    ...(session.backend !== 'antigravity' && { model_settings: { requested, observed: null } }) });
   let observedSessionId;
   const cancellation = setInterval(() => {
     if (cancellationRequested(session, request)) active?.abort();
@@ -91,8 +94,8 @@ async function run(jobs, job) {
       return;
     }
     const input = edit
-      ? { workspace_path, task_brief: request.payload.task, use_worktree: true, task_slug: session.task_slug }
-      : { workspace_path, prompt: request.payload.task };
+      ? { workspace_path, task_brief: request.payload.task, use_worktree: true, task_slug: session.task_slug, ...requested }
+      : { workspace_path, prompt: request.payload.task, ...requested };
     if (session_id) input.session_id = session_id;
     const result = await callTool(edit ? 'codex_delegate_task' : 'codex_discuss', input, signal, {
       requireWorktree: edit,
@@ -117,12 +120,14 @@ async function run(jobs, job) {
         }
       },
     });
-    update('succeeded', { status: 'succeeded', finished_at: Date.now(), result, codex_session_id: result.session_id });
+    update('succeeded', { status: 'succeeded', finished_at: Date.now(), result, codex_session_id: result.session_id,
+      model_settings: result.model_settings });
   } catch (error) {
     const aborted = signal.aborted;
     if (observedSessionId) {
       try {
-        await saveSession(observedSessionId, { workspace: workspace_path, ...(edit && { task_slug: session.task_slug }) });
+        await saveSession(observedSessionId, { workspace: workspace_path, model_settings: state.model_settings,
+          ...(edit && { task_slug: session.task_slug }) });
         state = { ...state, codex_session_id: observedSessionId };
       } catch { /* The provider may not have left a resumable session. */ }
     }

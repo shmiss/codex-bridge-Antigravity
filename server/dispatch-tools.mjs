@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { inspectAntigravity } from './antigravity-acp.mjs';
+import { modelFields, modelOverrides } from './codex-runner.mjs';
 import {
   answerPermission, currentWorker, dispatchIdPatterns, enqueueRequest, getRequest, getState, isTerminal, openSession,
   requestCancellation, snapshot, startSession,
@@ -18,6 +19,7 @@ const requestId = {
 const sessionId = { type: 'string', pattern: dispatchIdPatterns.session, description: 'Bridge session ID returned by the start tool.' };
 const task = { type: 'string', minLength: 1, maxLength: 65536 };
 const kind = { type: 'string', enum: ['discuss', 'delegate'], description: 'discuss is read-only. delegate requires a Git worktree.' };
+const startFields = { request_id: requestId, workspace_path: { type: 'string', minLength: 1, maxLength: 4096 }, task, kind: { ...kind, default: 'discuss' } };
 
 function definition(name, description, properties, required) {
   return { name, description, inputSchema: { type: 'object', additionalProperties: false, properties, required } };
@@ -25,10 +27,10 @@ function definition(name, description, properties, required) {
 
 export const dispatchDefinitions = [
   definition('codex_start', 'Start a durable Codex task and return immediately. Poll codex_wait for progress or the result.', {
-    request_id: requestId, workspace_path: { type: 'string', minLength: 1, maxLength: 4096 }, task, kind: { ...kind, default: 'discuss' },
+    ...startFields, ...modelFields,
   }, ['request_id', 'workspace_path', 'task']),
   definition('codex_send', 'Queue another turn in the same bridge session. It starts after earlier turns finish.', {
-    session_id: sessionId, request_id: requestId, task, kind,
+    session_id: sessionId, request_id: requestId, task, kind, ...modelFields,
   }, ['session_id', 'request_id', 'task']),
   definition('codex_wait', 'Get status and progress newer than cursor. An MCP reconnect can use the same IDs and cursor.', {
     session_id: sessionId, request_id: requestId,
@@ -49,7 +51,7 @@ export const antigravityDefinitions = [
       properties: { session_id: sessionId, request_id: requestId, task },
     } : name === 'codex_start' ? {
       ...inputSchema,
-      properties: { ...inputSchema.properties, kind: { ...kind, default: 'discuss', description: 'discuss uses plan mode. delegate uses a Git worktree and review mode.' } },
+      properties: { ...startFields, kind: { ...kind, default: 'discuss', description: 'discuss uses plan mode. delegate uses a Git worktree and review mode.' } },
     } : inputSchema,
   })),
   definition('antigravity_ping', 'Find the Antigravity CLI and show the isolated ACP profile and its login command.', {}, []),
@@ -86,7 +88,7 @@ export async function callDispatch(name, args, signal) {
     const cwd = await workspace(args.workspace_path);
     const kind = args.kind ?? 'discuss';
     await checkKind(kind, cwd, signal);
-    const session = startSession(args.request_id, cwd, { kind, task: args.task }, backend);
+    const session = startSession(args.request_id, cwd, { kind, task: args.task, ...modelOverrides(args) }, backend);
     await ensureWorker(session, session.initial);
     return snapshot(session, session.initial);
   }
@@ -96,7 +98,7 @@ export async function callDispatch(name, args, signal) {
   if (action === 'send') {
     const kind = args.kind ?? session.initial.payload.kind;
     await checkKind(kind, session.workspace, signal);
-    const request = enqueueRequest(session, args.request_id, { kind, task: args.task });
+    const request = enqueueRequest(session, args.request_id, { kind, task: args.task, ...modelOverrides(args) });
     await ensureWorker(session, request);
     return snapshot(session, request);
   }

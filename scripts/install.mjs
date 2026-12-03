@@ -14,6 +14,8 @@ const files = [
   'server/review-schema.json', 'server/session-store.mjs', 'server/tools.mjs', 'server/worktree-manager.mjs',
   'server/collab-store.mjs', 'server/collab-tools.mjs', 'server/workspace-tools.mjs',
   'server/workspace-inspect.mjs', 'server/workspace-baseline.mjs',
+  'server/collab-workflow.mjs', 'server/collab-delivery.mjs', 'server/collab-evidence.mjs',
+  'server/collab-pickup.mjs', 'scripts/pickup.mjs', 'docs/pilot.md', 'docs/acceptance.md', 'scripts/doctor.mjs',
   'skills/codex-collab/SKILL.md', 'skills/codex-collab/references/collab-protocol.md',
   'skills/codex-review/SKILL.md', 'rules/AGENTS.md', 'mcp_config.json', 'plugin.json',
 ];

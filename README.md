@@ -29,6 +29,8 @@ Each task records its lead, implementer, reviewer, acceptance criteria, progress
 
 Use `collab_task_wait` to follow handoffs, progress, submissions, and reviews. Pass the last seen revision as `after_revision`, or use `0` to replay the history. Each response returns up to 50 events in order. Resume with its `cursor`, and fetch the next page immediately if `has_more` is true. A call can wait up to 25 seconds for the next change. WorkBuddy picks up work in an open conversation.
 
+In the 0.5 pilot, workers acknowledge assignments and report blockers. A lead can split parallel work into dependent tasks, require a machine check of the submitted commit and record the branch where the user merged it. The task summary reports elapsed time, rework and recorded human interventions. See the [pilot guide](docs/pilot.md) for the tool arguments and acceptance procedure.
+
 ## Install
 
 Use Node.js 20+ and Git. Install and sign in to Codex CLI or Antigravity CLI if you intend to run their background tasks.
@@ -42,7 +44,7 @@ cd codex-bridge-Antigravity
 | --- | --- |
 | **Antigravity** | Run `./scripts/install.sh`, then refresh the plugin or start a new conversation. Find the MCP tools under **Customizations → Installed → codex-bridge**. |
 | **Codex** | Run `node scripts/client-config.mjs codex`. Add the generated `multi_agent_bridge` entry to your Codex MCP configuration and start a new conversation. |
-| **DeepSeek Harness** | Run `npm pack` in this repository. Install the resulting `dsh-multi-agent-bridge-0.4.0.tgz` as a third-party plugin in DSH `0.2.2-rc.5`. For an existing local MCP setup, `node scripts/client-config.mjs dsh` generates a Cordis patch instead. |
+| **DeepSeek Harness** | Run `npm pack --ignore-scripts` and install `dsh-multi-agent-bridge-0.5.0-rc.1.tgz` as a third-party plugin in DSH `0.2.2-rc.5`. For an existing local MCP setup, `node scripts/client-config.mjs dsh` generates a Cordis patch. |
 | **WorkBuddy** | Run `node scripts/client-config.mjs workbuddy`. Add the generated JSON as a custom stdio MCP connection, enable the tools, and open a conversation. |
 
 The configuration generator prints the configuration for the current checkout. Use the same Git repository or a linked worktree across clients. The bridge stores shared records and worktrees in `~/.codex-bridge/collaboration-v1/` by default. Set the same absolute `CODEX_BRIDGE_COLLAB_DIR` in each client to use another location. The client identity comes from the launch configuration and assumes a single trusted local user.
@@ -64,6 +66,8 @@ The bridge also supports direct Codex and Antigravity delegation alongside the s
 
 Start a background task with an absolute `workspace_path`, a `task`, and a unique `request_id`. The default `kind` is `discuss`. Use `delegate` for implementation in a Git worktree. Keep the returned `session_id` and `request_id` so you can poll after reconnecting. Retry the same request with the same ID and input. Follow-ups run after the current turn finishes. When cancelling, poll for the final status before using the worktree.
 
+On Codex discussion, development, review, start and follow-up calls, pass `model` and `reasoning_effort` to override the local defaults. Use `codex_ping` to inspect the installed CLI's catalog. Turn results distinguish requested settings from CLI-observed settings. An unavailable observation is returned as `null`.
+
 The default Codex turn timeout is ten minutes. Set `CODEX_BRIDGE_TIMEOUT_MS` to change it, or set an absolute `CODEX_BRIDGE_STATE_DIR` to relocate the direct-delegation state. The default directory is `~/.gemini/antigravity/scratch/.codex-bridge-state/`. Worktrees from direct Codex delegation usually live under the project's `.codex-worktrees/` directory. Use a Git ignore rule for that directory if you use direct delegation.
 
 ### Antigravity CLI as a worker
@@ -84,7 +88,7 @@ Use `antigravity_start`, `antigravity_send`, `antigravity_wait`, and `antigravit
 
 ## Verification status
 
-The automated suite exercises the four MCP identities against real temporary Git repositories, including lead handoff, event replay, isolated implementation, and independent review. Codex CLI has read a real shared task through MCP. The DSH host has installed the bundle in an isolated profile and loaded its MCP tools. The updated WorkBuddy and Antigravity desktop sessions still need live end-to-end verification.
+The automated suite exercises four MCP identities in real temporary Git repositories. In the pilot, a signed-in Codex model read a shared brief and implemented a test in its assigned worktree. The reviewer test client checked the submitted SHA, both tests passed, and the lead recorded the local merge and archived the task. DSH and WorkBuddy's bundled worker both discovered the bridge tools. Authenticated four-desktop delivery remains pending. See the [host results and measured pilot run](docs/acceptance.md).
 
 ```sh
 npm test
@@ -92,7 +96,7 @@ node test/verify-installed.mjs
 node test/verify-installed.mjs --reverse
 ```
 
-Run the installation checks after installing the current Antigravity plugin build.
+Run these source-checkout tests after installing the matching plugin build in a test profile. The [pilot guide](docs/pilot.md) covers release installation, host-specific verification and troubleshooting. The packaged diagnostic can be run with `node scripts/doctor.mjs antigravity`.
 
 ## License
 

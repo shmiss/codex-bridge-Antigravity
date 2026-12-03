@@ -47,6 +47,20 @@ export async function readTaskUpdates(directory, afterRevision) {
   return { task, events, cursor, has_more: cursor < task.revision };
 }
 
+// A report pins each task revision before reading history. Concurrent newly
+// appended revisions belong to the next report.
+export async function readTaskEvents(directory, through, signal) {
+  const files = (await versions(directory)).filter(file => Number.parseInt(file, 10) <= through);
+  if (files.length !== through) throw new Error('Task history is incomplete through the requested revision.');
+  const events = [];
+  for (let i = 0; i < files.length; i += eventPageSize) {
+    signal?.throwIfAborted();
+    const page = await Promise.all(files.slice(i, i + eventPageSize).map(file => readRevision(directory, file)));
+    events.push(...page.map(asEvent));
+  }
+  return events;
+}
+
 export async function saveRevision(directory, value) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const temporary = join(directory, `.${randomUUID()}.tmp`);

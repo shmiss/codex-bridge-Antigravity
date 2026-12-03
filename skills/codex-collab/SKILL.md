@@ -17,4 +17,6 @@ description: >-
 
 耗时较长的任务用 `codex_start` 后台派单，传入唯一 `request_id`。需要写入时设置 `kind: "delegate"`，让桥接器创建工作树。保存桥接返回的 `session_id` 和 `request_id`。用 `codex_wait` 的 `cursor` 增量查进度，返工用 `codex_send` 在同会话排队，停止用 `codex_cancel` 并再次查询确认。后台会话 ID 用于这四个工具，短调用仍使用 Codex CLI 会话 ID。
 
-任务模板与审查标准见 [collab-protocol.md](references/collab-protocol.md)。
+领取任务时用 `collab_task_update` 的 `acknowledge`，等待答复或依赖时用 `block` 记录原因，恢复时用 `resume`。父任务和依赖通过 `parent_task_id`、`depends_on` 创建，主控用 `collab_task_summary` 检查并行子任务。向 Codex 委派时可逐次指定 `model` 与 `reasoning_effort`，交付时引用 `model_settings.observed` 中可核实的值。
+
+共享任务需要机器测试凭据时，创建任务时选 `required_check`，提交后用 `collab_task_deliver` 的 `verify` 检查同一提交。人工合并后依次执行 `record_merge`、`cleanup`、`archive`。任务模板与审查标准见 [collab-protocol.md](references/collab-protocol.md)。

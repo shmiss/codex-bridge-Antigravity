@@ -58,7 +58,7 @@ async function dispatch(message) {
     const name = actor ? 'multi-agent-bridge' : reverse ? 'antigravity-bridge' : plugin.name;
     return send({ id, result: {
       protocolVersion: protocol, capabilities: { tools: {} }, serverInfo: { name, version: plugin.version },
-      ...(actor && { instructions: `This connection represents ${actor}. Before delegating edits, use collab_workspace_inspect to identify the Git root and committed baseline. Show the baseline preview to the user before creating a local repository. Check collab_task_list with your role to find work, and use collab_task_get before updating a task. Use collab_task_wait to follow task changes. Work in the checkout returned by collab_task_checkout, record observed tests, and review the exact submitted commit.` }),
+      ...(actor && { instructions: `This connection represents ${actor}. Inspect the workspace before delegation and show the baseline preview before creating a repository. Find assignments with collab_task_list. Acknowledge a pickup with collab_task_update and follow changes with collab_task_wait. Implement in the task checkout and review the exact submitted commit. After the user merges, use collab_task_deliver to record the target branch, clean the worktree and archive.` }),
     } });
   }
   if (!protocol) return error(id, -32002, 'Initialize the server first.');

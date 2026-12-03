@@ -21,6 +21,7 @@ function fixture(t, timeout = 5000) {
   copyFileSync(fixtureScript, fake);
   chmodSync(fake, 0o700);
   const env = { ...minimalEnv, PATH: `${dirname(process.execPath)}:${minimalEnv.PATH}`,
+    CODEX_HOME: join(dir, 'provider-home'), FIXTURE_ROLLOUT: 'yes',
     CODEX_BRIDGE_CODEX_BIN: fake, CODEX_BRIDGE_STATE_DIR: state, CODEX_BRIDGE_TIMEOUT_MS: `${timeout}`, FIXTURE_TRACE: trace };
   const clients = [];
   t.after(async () => {
@@ -298,4 +299,59 @@ test('async writes require Git and a failed turn preserves the worktree for insp
   assert.ok(failure.codex_session_id);
   assert.ok(existsSync(join(failure.worktree_path, 'fixture-result.txt')));
   assert.ok(!existsSync(join(env.project, 'fixture-result.txt')));
+});
+
+test('Codex direct tools persist requested settings and report only matched native turn metadata', async t => {
+  const env = fixture(t);
+  const server = env.start();
+  await server.handshake();
+  git(env.project, 'init', '-q', '-b', 'main');
+  git(env.project, 'commit', '-qm', 'Base', '--allow-empty');
+  const args = { workspace_path: env.project };
+  const settings = { model: 'gpt-6.2-sol', reasoning_effort: 'high' };
+  await assert.rejects(server.tool('codex_discuss', { ...args, prompt: 'invalid', reasoning_effort: 'invented' }), /reasoning_effort/);
+  const first = await server.tool('codex_discuss', { ...args, ...settings, prompt: 'FIXTURE_SETTINGS' });
+  assert.deepEqual(first.model_settings.requested, settings);
+  assert.equal(first.model_settings.observed.model, 'fixture-runtime-model');
+  assert.equal(first.model_settings.observed.reasoning_effort, 'medium');
+  assert.equal(first.model_settings.observed.source, 'codex_turn_context');
+  await server.close();
+  const reopened = env.start();
+  await reopened.handshake();
+  const second = await reopened.tool('codex_delegate_task', {
+    ...args, session_id: first.session_id, reasoning_effort: 'max', task_brief: 'FIXTURE_WRITE',
+  });
+  assert.deepEqual(second.model_settings, { requested: { ...settings, reasoning_effort: 'max' }, observed: null });
+  writeFileSync(join(env.project, 'change.txt'), 'test');
+  const review = await reopened.tool('codex_review_diff', { ...args, ...settings });
+  assert.deepEqual(review.model_settings, { requested: settings, observed: null });
+  const calls = env.events().map(event => event.args);
+  for (const [i, effort] of ['high', 'max', 'high'].entries()) {
+    assert.equal(calls[i][calls[i].indexOf('--model') + 1], settings.model);
+    assert.equal(calls[i][calls[i].indexOf('-c') + 1], 'model_reasoning_effort="' + effort + '"');
+  }
+  assert.ok(calls[1].includes('resume'));
+});
+
+test('queued Codex turns inherit overrides in execution order and reject changed idempotent requests', async t => {
+  const env = fixture(t);
+  const server = env.start();
+  await server.handshake();
+  const initial = { workspace_path: env.project, request_id: 'model-initial', task: 'FIXTURE_SLOW', model: 'gpt-6.2-astra', reasoning_effort: 'medium' };
+  const { session_id } = await server.tool('codex_start', initial);
+  await assert.rejects(server.tool('codex_start', { ...initial, reasoning_effort: 'high' }), /already belongs/);
+  const next = { session_id, request_id: 'model-next', task: 'switch', reasoning_effort: 'high' };
+  await server.tool('codex_send', next);
+  await server.tool('codex_send', next);
+  await assert.rejects(server.tool('codex_send', { ...next, model: 'gpt-6.2-sol' }), /already belongs/);
+  await server.tool('codex_send', { session_id, request_id: 'model-last', task: 'continue' });
+  const states = [];
+  for (const id of ['model-initial', 'model-next', 'model-last']) states.push(await poll(server, session_id, id, terminal));
+  assert.deepEqual(states.map(state => state.model_settings.requested), [
+    { model: 'gpt-6.2-astra', reasoning_effort: 'medium' },
+    { model: 'gpt-6.2-astra', reasoning_effort: 'high' },
+    { model: 'gpt-6.2-astra', reasoning_effort: 'high' },
+  ]);
+  assert.ok(states.every(state => state.status === 'succeeded' && state.model_settings.observed === null));
+  assert.equal(env.events().length, 3);
 });

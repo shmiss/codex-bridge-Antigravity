@@ -1,6 +1,6 @@
 {
   "name": "dsh-multi-agent-bridge",
-  "version": "0.4.0",
+  "version": "0.5.0-rc.1",
   "description": "Local shared task handoffs and Git review for DeepSeek Harness, Codex, Antigravity and WorkBuddy.",
   "type": "module",
   "main": "server/dsh-plugin.mjs",
@@ -8,7 +8,7 @@
   "engines": { "node": ">=20", "dsh": "0.2.2-rc.5" },
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
   "dependencies": { "@deepseek-ai/dsh-mcp-client": "0.2.2-rc.5" },
-  "files": ["cordis.patch.yml", "plugin.json", "server/", "scripts/client-config.mjs"],
-  "scripts": { "test": "node --test test/*.test.mjs" },
+  "files": ["cordis.patch.yml", "plugin.json", "mcp_config.json", "assets/", "server/", "scripts/", "skills/", "rules/", "docs/"],
+  "scripts": { "test": "node --test --test-concurrency=1 test/*.test.mjs", "doctor": "node scripts/doctor.mjs" },
   "repository": { "type": "git", "url": "https://github.com/shmiss/codex-bridge-Antigravity.git" }
 }

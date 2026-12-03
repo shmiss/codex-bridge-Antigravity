@@ -14,7 +14,7 @@ export const toolNames = [
 export const reverseToolNames = [
   'antigravity_start', 'antigravity_send', 'antigravity_wait', 'antigravity_cancel', 'antigravity_ping', 'antigravity_reply',
 ];
-export const collabToolNames = ['list', 'get', 'wait', 'create', 'checkout', 'diff', 'update'].map(name => `collab_task_${name}`);
+export const collabToolNames = ['list', 'get', 'wait', 'create', 'checkout', 'diff', 'update', 'summary', 'deliver'].map(name => `collab_task_${name}`);
 export const workspaceToolNames = ['collab_workspace_inspect', 'collab_workspace_baseline'];
 
 export function client({ command = process.execPath, args = [entry], env = minimalEnv, expectedTools = toolNames } = {}) {
