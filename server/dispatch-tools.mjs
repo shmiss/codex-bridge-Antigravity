@@ -8,7 +8,7 @@ import {
   requestCancellation, snapshot, startSession,
 } from './dispatch-store.mjs';
 import { validateArguments } from './tools.mjs';
-import { gitRoot, workspace } from './worktree-manager.mjs';
+import { committedHead, gitRoot, workspace } from './worktree-manager.mjs';
 
 const worker = fileURLToPath(new URL('./dispatch-worker.mjs', import.meta.url));
 const requestId = {
@@ -67,9 +67,10 @@ async function ensureWorker(session, request) {
 }
 
 async function checkKind(kind, project, signal) {
-  if (kind === 'delegate' && !await gitRoot(project, signal)) {
-    throw new Error('Asynchronous development requires a Git repository for worktree isolation.');
-  }
+  if (kind !== 'delegate') return;
+  const root = await gitRoot(project, signal);
+  if (!root) throw new Error('Asynchronous development requires a Git repository for worktree isolation. Use collab_workspace_inspect to check this folder.');
+  await committedHead(root, signal);
 }
 
 export async function callDispatch(name, args, signal) {

@@ -25,9 +25,9 @@ export const definitions = [
     workspace_path: path, prompt, session_id: session, model: short,
     context_files: { type: 'array', maxItems: 64, items: short },
   }, ['workspace_path', 'prompt']),
-  definition('delegate_task', 'Run a bounded Codex development task, in a Git worktree by default.', {
+  definition('delegate_task', 'Run a bounded Codex development task in a Git worktree by default. In a plain directory, explain direct writes first and set use_worktree to false for in-place development.', {
     workspace_path: path, task_brief: prompt, session_id: session, task_slug: slug,
-    use_worktree: { type: 'boolean', default: true },
+    use_worktree: { type: 'boolean', default: true, description: 'Set false to run in the supplied directory itself. Isolated development requires a starting commit.' },
     sandbox_mode: { type: 'string', enum: ['read-only', 'workspace-write'], default: 'workspace-write' },
   }, ['workspace_path', 'task_brief']),
   definition('review_diff', 'Review an uncommitted, staged or branch Git diff with read-only Codex.', {
@@ -109,6 +109,9 @@ const handlers = {
     const root = await gitRoot(project, signal);
     if (hooks.requireWorktree && !root) throw new Error('Asynchronous development requires a Git repository for worktree isolation.');
     const isolate = args.use_worktree ?? true;
+    if (!root && isolate && args.sandbox_mode !== 'read-only') {
+      throw new Error('No Git repository found. Isolated development cannot start. Use collab_workspace_inspect, or explain that Codex will modify the original folder and set use_worktree to false for direct writes.');
+    }
     const taskSlug = args.task_slug ?? state.task_slug ?? `task-${randomUUID().slice(0, 12)}`;
     if (isolate && root && !validSlug(taskSlug)) throw new Error('Invalid worktree slug.');
     const key = isolate && root ? `tree:${root}:${taskSlug}` : `write:${root ?? project}`;
@@ -125,7 +128,7 @@ const handlers = {
         session_id: result.session_id, worktree_path: tree?.worktree_path ?? null, branch_name: tree?.branch_name ?? null,
         execution_path: cwd, changed_files: root ? await changedFiles(cwd, signal) : [],
         codex_summary: result.reply, duration_ms: result.duration_ms,
-        ...(!root ? { message: 'No Git repository found. Ran in the requested directory; Git change tracking was unavailable.' } : {}),
+        ...(!root ? { change_tracking: 'unavailable', message: 'No Git repository found. Ran in the requested directory; Git change tracking was unavailable.' } : {}),
       };
     });
   },

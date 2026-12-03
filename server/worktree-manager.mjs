@@ -36,6 +36,14 @@ export async function gitRoot(cwd, signal) {
 
 export const validSlug = slug => /^[a-z0-9][a-z0-9-]{0,63}$/.test(slug);
 
+export async function committedHead(root, signal) {
+  const head = await git(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], signal, [0, 1]);
+  if (head.code !== 0) {
+    throw new Error('This repository has no starting commit. Use collab_workspace_inspect and commit the files needed for isolated development in the existing repository.');
+  }
+  return head.stdout.trim();
+}
+
 async function safeTreeParent(parent, create = false) {
   if (create) await mkdir(parent).catch(error => { if (error.code !== 'EEXIST') throw error; });
   const info = await lstat(parent).catch(error => {
@@ -59,7 +67,7 @@ export async function listWorktrees(root, signal, directory = join(root, treeDir
   });
 }
 
-export async function taskWorktree(root, slug, signal, base = 'HEAD', directory = join(root, treeDir)) {
+export async function taskWorktree(root, slug, signal, base, directory = join(root, treeDir)) {
   const existing = (await listWorktrees(root, signal, directory)).find(tree => tree.task_slug === slug);
   if (existing) {
     if (await realpath(existing.worktree_path) !== existing.worktree_path) {
@@ -67,9 +75,10 @@ export async function taskWorktree(root, slug, signal, base = 'HEAD', directory 
     }
     return existing;
   }
+  const start = base ?? await committedHead(root, signal);
   const worktree_path = join(await safeTreeParent(directory, true), slug);
   const branch_name = branchPrefix + slug;
-  await git(root, ['worktree', 'add', '-b', branch_name, '--', worktree_path, base], signal);
+  await git(root, ['worktree', 'add', '-b', branch_name, '--', worktree_path, start], signal);
   return { task_slug: slug, worktree_path, branch_name };
 }
 

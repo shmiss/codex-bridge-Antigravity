@@ -6,6 +6,8 @@ description: >-
   module or tests, perform cross-review, or collaborate on a project.
 ---
 
+只读讨论可直接开始。派工写代码前用 `collab_workspace_inspect` 核对项目路径、实际仓库根目录、起始提交和待提交改动。普通目录内若要原地写入，先向用户说明实际写入位置，再用 `codex_delegate_task` 并传 `use_worktree: false`。若要隔离开发，选好本次需要的相对文件路径，调用 `collab_workspace_baseline` 的 `preview`。向用户展示目录和完整文件清单，获得确认后才用相同清单及 `preview_id` 调用 `create`。已有仓库沿用其提交流程，工作树以已提交的内容为起点。
+
 涉及 Codex、DSH、Antigravity 或 WorkBuddy 交接时，用 `collab_task_list` 或 `collab_task_get` 查当前任务。任务已经存在就沿用任务 ID 和验收条件。换主控用 `collab_task_update` 的 `handoff`，实现者用 `collab_task_checkout` 进入任务工作树，审查者按 `collab_task_diff` 返回的提交核对实际测试结果。
 
 1. **方案对齐**。先列出候选方案、关键假设和验收标准，使用 `codex_discuss` 做只读讨论。保存 `session_id`，用一至两轮追问收敛。仍有关键分歧时，记录选项与代价并交用户决定。

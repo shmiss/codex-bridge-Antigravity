@@ -1,6 +1,22 @@
 # codex-bridge-Antigravity
 
-A local MCP bridge for **Codex, Antigravity, DeepSeek Harness (DSH), and WorkBuddy**. Start a Git task from any connected client, hand it to another client without restating the brief, and review the exact commit before merging. Each implementation happens in a dedicated Git worktree.
+A local MCP bridge for **Codex, Antigravity, DeepSeek Harness (DSH), and WorkBuddy**. Start a Git task from any connected client, hand it to another client without restating the brief, and review the exact commit before merging. Shared tasks use dedicated Git worktrees.
+
+## Starting from a folder
+
+Read-only Codex discussion works in an ordinary folder. Before delegating edits, call `collab_workspace_inspect` with the absolute `workspace_path`.
+
+| What the check finds | How to proceed |
+| --- | --- |
+| An ordinary folder | For a single writer, explain that edits go straight into the original folder and use `codex_delegate_task` with `use_worktree: false`. For isolated development, preview a local baseline as described below. |
+| A repository with no commits | Review the files and index in that repository and make its initial commit. Then run the check again. |
+| An existing repository or a subfolder inside it | Check the reported repository root and starting commit. A new worktree starts from committed files. Review pending edits if the worker needs them. |
+
+To start a local repository, pass an explicit list of relative filenames to `collab_workspace_baseline` with `action: "preview"`. Show the workspace and the exact selection to the user. After the user approves, call the same tool with `action: "create"`, the same files and the returned `preview_id`. If the selected contents change, preview them again. The tool creates the first commit locally. GitHub and a remote are optional. Existing repositories, including those found in a parent folder, keep their own staging and commit workflow.
+
+The candidate list shows up to 100 names. Select up to 256 regular files for the initial commit. The preview uses project `.gitignore` rules and skips common credentials and build outputs. It runs with isolated Git settings. For projects that depend on a personal ignore file or Git LFS filters, initialize the repository with your usual Git setup before delegating.
+
+For a new project, pass `files: []` in both steps to approve an empty initial commit. The first worker can then create source files in its isolated worktree. Once the baseline is ready, use `collab_task_create` or start a background development task.
 
 ## Shared tasks
 

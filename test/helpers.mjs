@@ -15,6 +15,7 @@ export const reverseToolNames = [
   'antigravity_start', 'antigravity_send', 'antigravity_wait', 'antigravity_cancel', 'antigravity_ping', 'antigravity_reply',
 ];
 export const collabToolNames = ['list', 'get', 'wait', 'create', 'checkout', 'diff', 'update'].map(name => `collab_task_${name}`);
+export const workspaceToolNames = ['collab_workspace_inspect', 'collab_workspace_baseline'];
 
 export function client({ command = process.execPath, args = [entry], env = minimalEnv, expectedTools = toolNames } = {}) {
   const child = spawn(command, args, { env, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -49,7 +50,7 @@ export function client({ command = process.execPath, args = [entry], env = minim
     send({ method: 'notifications/initialized' });
     const { result } = await rpc('tools/list', {});
     const ms = performance.now() - start;
-    assert.deepEqual(result.tools.map(tool => tool.name), expectedTools);
+    assert.deepEqual(result.tools.map(tool => tool.name), [...expectedTools, ...workspaceToolNames]);
     assert.ok(result.tools.every(tool => tool.inputSchema.type === 'object'));
     assert.ok(result.tools.find(tool => tool.name.endsWith('_start')).inputSchema.required.includes('workspace_path'));
     return ms;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { client, collabToolNames, minimalEnv, reverseToolNames, toolNames } from './helpers.mjs';
+import { client, collabToolNames, minimalEnv, reverseToolNames, toolNames, workspaceToolNames } from './helpers.mjs';
 
 const root = join(homedir(), '.gemini', 'config', 'plugins', 'codex-bridge');
 const config = JSON.parse(readFileSync(join(root, 'mcp_config.json'), 'utf8'));
@@ -30,7 +30,7 @@ try {
     assert.ok(info.ok, JSON.stringify(info));
     assert.equal(info.codex_bin, env.CODEX_BRIDGE_CODEX_BIN);
   }
-  console.log(JSON.stringify({ path: root, tools: expectedTools.length, handshake_ms: Number(ms.toFixed(1)), ...info }, null, 2));
+  console.log(JSON.stringify({ path: root, tools: expectedTools.length + workspaceToolNames.length, handshake_ms: Number(ms.toFixed(1)), ...info }, null, 2));
 } finally {
   assert.deepEqual(await server.close(), [0, null]);
 }

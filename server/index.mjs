@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { callCollab, clients, collabDefinitions } from './collab-tools.mjs';
 import { antigravityDefinitions, callDispatch, dispatchDefinitions } from './dispatch-tools.mjs';
 import { callTool, definitions } from './tools.mjs';
+import { callWorkspaceTool, workspaceTools } from './workspace-tools.mjs';
 
 const versions = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']);
 const pending = new Map();
@@ -13,12 +14,14 @@ const reverse = args.length === 2 && args[0] === '--backend' && args[1] === 'ant
 const actor = args.length === 2 && args[0] === '--client' && clients.includes(args[1]) ? args[1] : null;
 if (args.length && !reverse && !actor) throw new Error('Usage: node server/index.mjs [--backend antigravity | --client codex|antigravity|dsh|workbuddy]');
 const codexTools = [...definitions, ...dispatchDefinitions];
-const tools = actor
+const clientTools = actor
   ? [...collabDefinitions, ...(actor === 'codex' ? [] : codexTools), ...(actor === 'antigravity' ? [] : antigravityDefinitions)]
   : reverse ? antigravityDefinitions : codexTools;
+const tools = [...clientTools, ...workspaceTools];
 const toolNames = new Set(tools.map(tool => tool.name));
 const dispatched = new Set([...antigravityDefinitions, ...dispatchDefinitions].map(tool => tool.name));
 const shared = new Set(collabDefinitions.map(tool => tool.name));
+const workspaceNames = new Set(workspaceTools.map(tool => tool.name));
 let protocol;
 let stopping = false;
 
@@ -55,7 +58,7 @@ async function dispatch(message) {
     const name = actor ? 'multi-agent-bridge' : reverse ? 'antigravity-bridge' : plugin.name;
     return send({ id, result: {
       protocolVersion: protocol, capabilities: { tools: {} }, serverInfo: { name, version: plugin.version },
-      ...(actor && { instructions: `This connection represents ${actor}. Check collab_task_list with your role to find work, and use collab_task_get before updating a task. Use collab_task_wait to follow task changes. Work in the checkout returned by collab_task_checkout, record observed tests, and review the exact submitted commit.` }),
+      ...(actor && { instructions: `This connection represents ${actor}. Before delegating edits, use collab_workspace_inspect to identify the Git root and committed baseline. Show the baseline preview to the user before creating a local repository. Check collab_task_list with your role to find work, and use collab_task_get before updating a task. Use collab_task_wait to follow task changes. Work in the checkout returned by collab_task_checkout, record observed tests, and review the exact submitted commit.` }),
     } });
   }
   if (!protocol) return error(id, -32002, 'Initialize the server first.');
@@ -66,7 +69,9 @@ async function dispatch(message) {
   if (!toolNames.has(params.name)) return send({ id, result: result({ message: 'Unknown tool.' }, true) });
 
   const controller = new AbortController();
-  const invoke = dispatched.has(params.name) ? callDispatch : callTool;
+  let invoke = callTool;
+  if (workspaceNames.has(params.name)) invoke = callWorkspaceTool;
+  else if (dispatched.has(params.name)) invoke = callDispatch;
   const input = params.arguments ?? {};
   const task = shared.has(params.name) ? callCollab(params.name, input, actor, controller.signal) : invoke(params.name, input, controller.signal);
   pending.set(id, { controller, task });

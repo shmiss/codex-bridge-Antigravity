@@ -6,7 +6,7 @@ import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { entries, readTask, readTaskUpdates, saveRevision } from './collab-store.mjs';
 import { validateArguments } from './tools.mjs';
-import { diffBetween, git, gitRoot, listWorktrees, resolveCommit, taskWorktree, workspace } from './worktree-manager.mjs';
+import { committedHead, diffBetween, git, gitRoot, listWorktrees, resolveCommit, taskWorktree, workspace } from './worktree-manager.mjs';
 
 export const clients = ['codex', 'antigravity', 'dsh', 'workbuddy'];
 const client = { type: 'string', enum: clients };
@@ -50,7 +50,7 @@ export const collabDefinitions = [
 
 async function project(path, signal) {
   const root = await gitRoot(await workspace(path), signal);
-  if (!root) throw new Error('Shared tasks require a Git repository.');
+  if (!root) throw new Error('Shared tasks require a Git repository. Use collab_workspace_inspect to check this folder and preview a local baseline.');
   const { stdout } = await git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir'], signal);
   const common = await realpath(stdout.replace(/\n$/, ''));
   const home = process.env.CODEX_BRIDGE_COLLAB_DIR ?? join(homedir(), '.codex-bridge', 'collaboration-v1');
@@ -79,7 +79,7 @@ async function createTask(directory, repository, args, actor, signal) {
   const value = {
     task_id: args.task_id, brief: args.brief, acceptance: args.acceptance,
     revision: 1, status: 'ready', lead: actor, created_by: actor, implementer: null, contributors: [],
-    submission: null, base_commit: await resolveCommit(repository.root, 'HEAD', signal),
+    submission: null, base_commit: await committedHead(repository.root, signal),
     task_slug: `collab-${randomUUID()}`, event: event(actor, 'create', 'Task created.'),
   };
   signal?.throwIfAborted();

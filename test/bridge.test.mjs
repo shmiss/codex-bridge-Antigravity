@@ -58,7 +58,7 @@ test('manifest, server keys, skill frontmatter and rules comply with section 3',
   assert.ok(!rules.startsWith('---') && Buffer.byteLength(rules) < 1536);
 });
 
-test('minimum environment discovers real Codex and Git, and lists nine tools within 500 ms', async t => {
+test('minimum environment discovers real Codex and Git, and lists MCP tools within 500 ms', async t => {
   const started = performance.now();
   const server = client();
   t.after(() => server.close());
@@ -73,14 +73,20 @@ test('minimum environment discovers real Codex and Git, and lists nine tools wit
   t.diagnostic(`${info.version}; ${info.git_version}; auth_ready=${info.auth_ready}; models=${info.models.length}`);
 });
 
-test('non-Git delegation falls back, enforces flags, and permits subsequent bound sessions', async t => {
+test('plain-directory edits require explicit in-place delegation and permit subsequent bound sessions', async t => {
   const env = fixture(t);
   const server = env.start();
   await server.handshake();
   const args = { workspace_path: env.project };
   await assert.rejects(server.tool('codex_discuss', { workspace_path: '.', prompt: 'a' }), /absolute/);
-  const first = await server.tool('codex_delegate_task', { ...args, task_brief: 'FIXTURE_WRITE' });
+  for (const settings of [{}, { use_worktree: true }]) {
+    await assert.rejects(server.tool('codex_delegate_task', { ...args, ...settings, task_brief: 'FIXTURE_WRITE' }), /use_worktree to false/);
+  }
+  assert.deepEqual(env.events(), []);
+  assert.equal(existsSync(join(env.project, 'fixture-result.txt')), false);
+  const first = await server.tool('codex_delegate_task', { ...args, task_brief: 'FIXTURE_WRITE', use_worktree: false });
   assert.match(first.message, /No Git repository/);
+  assert.equal(first.change_tracking, 'unavailable');
   assert.equal(first.worktree_path, null);
   assert.equal(first.execution_path, env.project);
   assert.ok(existsSync(join(env.project, 'fixture-result.txt')));
@@ -280,6 +286,10 @@ test('async writes require Git and a failed turn preserves the worktree for insp
   await assert.rejects(server.tool('codex_start', args), /requires a Git repository/);
   assert.deepEqual(env.events(), []);
   git(env.project, 'init', '-q', '-b', 'main');
+  await assert.rejects(server.tool('codex_start', args), /no starting commit/);
+  await assert.rejects(server.tool('codex_delegate_task', { workspace_path: env.project, task_brief: 'FIXTURE_WRITE' }), /no starting commit/);
+  assert.deepEqual(env.events(), []);
+  assert.equal(existsSync(join(env.project, '.codex-worktrees')), false);
   git(env.project, 'commit', '-qm', 'Initial', '--allow-empty');
   const { session_id } = await server.tool('codex_start', args);
   const failure = await poll(server, session_id, 'failure', terminal);
